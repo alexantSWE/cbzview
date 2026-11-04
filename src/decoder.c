@@ -421,15 +421,31 @@ PageDecoder *decoder_init(CBZArchive *arch)
     if (dec->num_threads > 8)
         dec->num_threads = 8;
 
-    dec->threads = calloc((size_t)dec->num_threads, sizeof(pthread_t));
-    for (int i = 0; i < dec->num_threads; i++) {
+    int requested_threads = dec->num_threads;
+    dec->threads = calloc((size_t)requested_threads, sizeof(pthread_t));
+    if (!dec->threads) {
+        pthread_mutex_destroy(&dec->mutex);
+        pthread_cond_destroy(&dec->cond);
+        free(dec);
+        return NULL;
+    }
+    dec->num_threads = 0;
+    for (int i = 0; i < requested_threads; i++) {
         WorkerContext *ctx = calloc(1, sizeof(*ctx));
+        if (!ctx)
+            break;
         ctx->dec = dec;
         ctx->thread_id = i;
         if (pthread_create(&dec->threads[i], NULL, worker_thread_func, ctx) != 0) {
             free(ctx);
             break;
         }
+        dec->num_threads++;
+    }
+
+    if (dec->num_threads == 0) {
+        decoder_cleanup(dec);
+        return NULL;
     }
 
     return dec;

@@ -260,8 +260,10 @@ void archive_close(CBZArchive *arch)
         return;
 
     comicinfo_destroy(arch->info);
-    for (int i = 0; i < arch->total_pages; i++)
-        free(arch->pages[i].filename);
+    if (arch->pages) {
+        for (int i = 0; i < arch->total_pages; i++)
+            free(arch->pages[i].filename);
+    }
     free(arch->pages);
 
     pthread_mutex_destroy(&arch->lock);

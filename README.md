@@ -29,10 +29,13 @@ a fast, local, lightweight CBZ comic and manga viewer built for Linux.
 - `libjpeg-turbo`
 - `libwebp`
 - `libpng`
+- `libavif`
+- `libjxl`
 - `mesa` (OpenGL)
 
 ## Building & Installing
 ```bash
 make -j$(nproc)
 sudo make install
+```
 

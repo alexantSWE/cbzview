@@ -23,60 +23,56 @@ static void update_title(GLFWwindow *window);
 
 static void open_comic(GLFWwindow *window, const char *path)
 {
-    if (archive && config.auto_resume && comic_file_path[0]) {
-        bookmark_save(comic_file_path, current_page, renderer->layout,
-                      renderer->direction, renderer->fit);
-    }
-
-    if (decoder) {
-        decoder_cleanup(decoder);
-        decoder = NULL;
-    }
-    if (archive) {
-        archive_close(archive);
-        archive = NULL;
-    }
-
-    archive = archive_open(path);
-    if (!archive || archive->total_pages == 0) {
+    ComicRenderer *rend = renderer;
+    CBZArchive *new_archive = archive_open(path);
+    if (!new_archive || new_archive->total_pages == 0) {
         fprintf(stderr, "Failed to load archive or no supported images found: %s\n", path);
-        if (archive) {
-            archive_close(archive);
-            archive = NULL;
-        }
+        archive_close(new_archive);
         return;
     }
 
+    PageDecoder *new_decoder = decoder_init(new_archive);
+    if (!new_decoder) {
+        archive_close(new_archive);
+        fprintf(stderr, "Failed to initialize page decoder: %s\n", path);
+        return;
+    }
+    if (!rend) {
+        decoder_cleanup(new_decoder);
+        archive_close(new_archive);
+        return;
+    }
+
+    if (archive && config.auto_resume && comic_file_path[0]) {
+        bookmark_save(comic_file_path, current_page, rend->layout,
+                      rend->direction, rend->fit);
+    }
+    if (decoder)
+        decoder_cleanup(decoder);
+    if (archive)
+        archive_close(archive);
+
+    archive = new_archive;
+    decoder = new_decoder;
     snprintf(comic_file_path, sizeof(comic_file_path), "%s", path);
 
-    decoder = decoder_init(archive);
-    if (!decoder) {
-        archive_close(archive);
-        archive = NULL;
-        return;
-    }
+    for (int i = 0; i < CACHE_CAPACITY; i++)
+        rend->textures[i].page_idx = -1;
 
-    if (renderer) {
-        for (int i = 0; i < CACHE_CAPACITY; i++)
-            renderer->textures[i].page_idx = -1;
-    }
-
-    renderer->pan_x = renderer->pan_y = 0.0f;
-    renderer->zoom = 1.0f;
+    rend->pan_x = rend->pan_y = 0.0f;
+    rend->zoom = 1.0f;
     current_page = 0;
 
-    if (archive->info && archive->info->has_metadata) {
-        if (archive->info->is_manga)
-            renderer->direction = DIR_RTL;
-    }
+    if (archive->info && archive->info->has_metadata && archive->info->is_manga)
+        rend->direction = DIR_RTL;
 
     if (config.auto_resume) {
-        bookmark_load(comic_file_path, &current_page, &renderer->layout,
-                      &renderer->direction, &renderer->fit);
+        bookmark_load(comic_file_path, &current_page, &rend->layout,
+                      &rend->direction, &rend->fit);
     }
     clamp_page();
 
-    decoder_request_page(decoder, current_page, (renderer->direction == DIR_RTL) ? -1 : 1);
+    decoder_request_page(decoder, current_page, (rend->direction == DIR_RTL) ? -1 : 1);
     osd_trigger(osd);
     update_title(window);
 }
