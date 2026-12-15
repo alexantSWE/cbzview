@@ -124,5 +124,7 @@ void run_config_tests(void);
 void run_bookmark_tests(void);
 void run_comicinfo_tests(void);
 void run_archive_tests(void);
+void run_decoder_tests(void);
+void run_renderer_layout_tests(void);
 
 #endif /* TEST_HARNESS_H */

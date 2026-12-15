@@ -24,6 +24,11 @@ static AppConfig config;
 static void clamp_page(void);
 static void update_title(GLFWwindow *window);
 
+static void decoder_wake_cb(void *userdata) {
+  (void)userdata;
+  glfwPostEmptyEvent();
+}
+
 static void set_fullscreen(GLFWwindow *window, int enable) {
   if (enable == is_fullscreen)
     return;
@@ -61,6 +66,7 @@ static void open_comic(GLFWwindow *window, const char *path) {
     fprintf(stderr, "Failed to initialize page decoder: %s\n", path);
     return;
   }
+  decoder_set_wake_callback(new_decoder, decoder_wake_cb, NULL);
   if (!rend) {
     decoder_cleanup(new_decoder);
     archive_close(new_archive);
@@ -89,6 +95,7 @@ static void open_comic(GLFWwindow *window, const char *path) {
   rend->direction = config.default_direction;
   rend->fit = config.default_fit;
   rend->spread_offset = 0;
+  rend->spread_aspect_threshold = config.spread_aspect_threshold;
   current_page = 0;
 
   if (archive->info && archive->info->has_metadata && archive->info->is_manga)
@@ -112,6 +119,8 @@ static void drop_callback(GLFWwindow *window, int count, const char **paths) {
 }
 
 static void update_title(GLFWwindow *window) {
+  if (!window || !archive || !renderer)
+    return;
   const char *layout = (renderer->layout == LAYOUT_SINGLE) ? "Single"
                        : (renderer->layout == LAYOUT_DUAL) ? "Dual Spread"
                                                            : "Webtoon";
@@ -133,6 +142,10 @@ static void update_title(GLFWwindow *window) {
 }
 
 static void clamp_page(void) {
+  if (!archive || archive->total_pages <= 0) {
+    current_page = 0;
+    return;
+  }
   if (current_page < 0)
     current_page = 0;
   if (current_page >= archive->total_pages)
@@ -143,20 +156,8 @@ static void key_callback(GLFWwindow *window, int key, int scancode, int action,
                          int mods) {
   (void)scancode;
   (void)mods;
-  if (action != GLFW_PRESS && action != GLFW_REPEAT)
+  if ((action != GLFW_PRESS && action != GLFW_REPEAT) || !renderer || !decoder || !archive)
     return;
-
-  int is_single_step = (renderer->layout == LAYOUT_SINGLE ||
-                        renderer->layout == LAYOUT_WEBTOON ||
-                        (current_page == 0 && !renderer->spread_offset));
-  int step = is_single_step ? 1 : 2;
-
-  decoder_lock(decoder);
-  DecodedSlot *slot = decoder_get_slot_locked(decoder, current_page);
-  if (slot && slot->height > 0 &&
-      slot->width > slot->height * config.spread_aspect_threshold)
-    step = 1;
-  decoder_unlock(decoder);
 
   int direction = (renderer->direction == DIR_RTL) ? -1 : 1;
 
@@ -164,22 +165,30 @@ static void key_callback(GLFWwindow *window, int key, int scancode, int action,
   case GLFW_KEY_RIGHT:
   case GLFW_KEY_L:
   case GLFW_KEY_SPACE:
-  case GLFW_KEY_PAGE_DOWN:
-    current_page += step * direction;
+  case GLFW_KEY_PAGE_DOWN: {
+    decoder_lock(decoder);
+    int step_forward = renderer_get_step_locked(renderer, decoder, current_page, direction);
+    decoder_unlock(decoder);
+    current_page += step_forward * direction;
     clamp_page();
     decoder_request_page(decoder, current_page, direction);
     osd_trigger(osd);
     break;
+  }
 
   case GLFW_KEY_LEFT:
   case GLFW_KEY_H:
   case GLFW_KEY_BACKSPACE:
-  case GLFW_KEY_PAGE_UP:
-    current_page -= step * direction;
+  case GLFW_KEY_PAGE_UP: {
+    decoder_lock(decoder);
+    int step_backward = renderer_get_step_locked(renderer, decoder, current_page, -direction);
+    decoder_unlock(decoder);
+    current_page -= step_backward * direction;
     clamp_page();
     decoder_request_page(decoder, current_page, -direction);
     osd_trigger(osd);
     break;
+  }
 
   case GLFW_KEY_HOME:
     current_page = 0;
@@ -254,14 +263,18 @@ static void key_callback(GLFWwindow *window, int key, int scancode, int action,
 static void scroll_callback(GLFWwindow *window, double xoffset,
                             double yoffset) {
   (void)xoffset;
+  if (!window || !renderer || !decoder || !archive)
+    return;
   if (renderer->layout == LAYOUT_WEBTOON) {
-    renderer->pan_y -= (float)(yoffset * (double)config.webtoon_scroll_speed);
     int win_w, win_h;
     glfwGetFramebufferSize(window, &win_w, &win_h);
+    if (win_w <= 0 || win_h <= 0)
+      return;
+    renderer->pan_y -= (float)(yoffset * (double)config.webtoon_scroll_speed);
 
     decoder_lock(decoder);
     DecodedSlot *cur = decoder_get_slot_locked(decoder, current_page);
-    float cur_h = (cur && cur->width > 0)
+    float cur_h = (cur && cur->width > 0 && cur->height > 0)
                       ? (float)cur->height * ((float)win_w / (float)cur->width)
                       : (float)win_h;
     decoder_unlock(decoder);
@@ -280,7 +293,7 @@ static void scroll_callback(GLFWwindow *window, double xoffset,
         decoder_lock(decoder);
         DecodedSlot *prev = decoder_get_slot_locked(decoder, current_page);
         float prev_h =
-            (prev && prev->width > 0)
+            (prev && prev->width > 0 && prev->height > 0)
                 ? (float)prev->height * ((float)win_w / (float)prev->width)
                 : (float)win_h;
         decoder_unlock(decoder);
@@ -300,6 +313,8 @@ static void scroll_callback(GLFWwindow *window, double xoffset,
   glfwGetCursorPos(window, &mx, &my);
   int ww, wh;
   glfwGetWindowSize(window, &ww, &wh);
+  if (ww <= 0 || wh <= 0)
+    return;
 
   float mouse_x = (float)mx - ((float)ww / 2.0f);
   float mouse_y = ((float)wh / 2.0f) - (float)my;
@@ -339,7 +354,7 @@ static void mouse_button_callback(GLFWwindow *window, int button, int action,
 
 static void cursor_position_callback(GLFWwindow *window, double x, double y) {
   (void)window;
-  if (dragging) {
+  if (dragging && renderer) {
     renderer->pan_x += (float)(x - last_x);
     renderer->pan_y += (float)(y - last_y);
     last_x = x;
@@ -405,6 +420,7 @@ int main(int argc, char **argv) {
   renderer->direction = config.default_direction;
   renderer->fit = config.default_fit;
   renderer->contrast_boost = config.contrast_boost;
+  renderer->spread_aspect_threshold = config.spread_aspect_threshold;
 
   open_comic(window, argv[1]);
   if (!archive) {
@@ -423,9 +439,11 @@ int main(int argc, char **argv) {
     int width, height;
     glfwGetFramebufferSize(window, &width, &height);
 
-    renderer_render_frame(renderer, decoder, current_page, width, height);
-    osd_draw(osd, archive, current_page, width, height);
-    glfwSwapBuffers(window);
+    if (width > 0 && height > 0) {
+      renderer_render_frame(renderer, decoder, current_page, width, height);
+      osd_draw(osd, archive, current_page, width, height);
+      glfwSwapBuffers(window);
+    }
 
     if (osd_is_active(osd) || dragging) {
       glfwWaitEventsTimeout(

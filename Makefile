@@ -27,16 +27,20 @@ TEST_CFLAGS = -O1 -g -fno-omit-frame-pointer \
               -Wall -Wextra -Werror -Wshadow -Wformat=2 -Wundef \
               -fsanitize=address,undefined
 TEST_CPPFLAGS = -D_GNU_SOURCE -Isrc -Itests \
-                $(shell pkg-config --cflags glfw3 libzip gl)
-TEST_LIBS = $(shell pkg-config --libs libzip) -lm -pthread
+                $(shell pkg-config --cflags glfw3 libzip libturbojpeg libwebp libpng gl libavif libjxl)
+TEST_LIBS = $(shell pkg-config --libs libzip libturbojpeg libwebp libpng libavif libjxl gl) -lm -pthread
 TEST_SRC = src/config.c \
            src/bookmark.c \
            src/comicinfo.c \
            src/archive.c \
+           src/decoder.c \
+           src/renderer.c \
            tests/test_config.c \
            tests/test_bookmark.c \
            tests/test_comicinfo.c \
            tests/test_archive.c \
+           tests/test_decoder.c \
+           tests/test_renderer_layout.c \
            tests/test_main.c
 
 all: $(TARGET)

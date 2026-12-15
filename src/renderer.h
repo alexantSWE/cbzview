@@ -41,6 +41,7 @@ typedef struct {
     FitMode fit;
     int contrast_boost;
     int spread_offset;
+    float spread_aspect_threshold;
     float zoom;
     float pan_x;
     float pan_y;
@@ -62,6 +63,8 @@ typedef struct {
 } ComicRenderer;
 
 ComicRenderer *renderer_init(void);
+int renderer_is_page_solo_locked(const ComicRenderer *rend, PageDecoder *dec, int page_idx);
+int renderer_get_step_locked(const ComicRenderer *rend, PageDecoder *dec, int cur_page, int move_dir);
 void renderer_render_frame(ComicRenderer *rend, PageDecoder *dec, int cur_page, int win_w, int win_h);
 void renderer_cleanup(ComicRenderer *rend);
 

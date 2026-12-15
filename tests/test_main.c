@@ -19,6 +19,12 @@ int main(void) {
   printf("\n[archive]\n");
   run_archive_tests();
 
+  printf("\n[decoder]\n");
+  run_decoder_tests();
+
+  printf("\n[renderer layout]\n");
+  run_renderer_layout_tests();
+
   printf("\n=================================\n");
   printf("Total: %d | Passed: %d | Failed: %d\n", g_tests_run,
          g_tests_run - g_tests_failed, g_tests_failed);

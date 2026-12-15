@@ -5,7 +5,27 @@
 #include "osd.h"
 
 #include <GLFW/glfw3.h>
+#include <stdio.h>
 #include <stdlib.h>
+
+static GLuint compile_osd_shader(GLenum type, const char *src)
+{
+    GLuint shader = glCreateShader(type);
+    if (!shader)
+        return 0;
+    glShaderSource(shader, 1, &src, NULL);
+    glCompileShader(shader);
+    GLint ok = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    if (!ok) {
+        char log[512];
+        glGetShaderInfoLog(shader, sizeof(log), NULL, log);
+        fprintf(stderr, "OSD shader compile error: %s\n", log);
+        glDeleteShader(shader);
+        return 0;
+    }
+    return shader;
+}
 
 static GLuint make_osd_shader(void)
 {
@@ -25,18 +45,34 @@ static GLuint make_osd_shader(void)
         "uniform vec4 u_color;\n"
         "void main() { FragColor = u_color; }\n";
 
-    GLuint vs = glCreateShader(GL_VERTEX_SHADER);
-    glShaderSource(vs, 1, &vs_src, NULL);
-    glCompileShader(vs);
-    GLuint fs = glCreateShader(GL_FRAGMENT_SHADER);
-    glShaderSource(fs, 1, &fs_src, NULL);
-    glCompileShader(fs);
+    GLuint vs = compile_osd_shader(GL_VERTEX_SHADER, vs_src);
+    GLuint fs = compile_osd_shader(GL_FRAGMENT_SHADER, fs_src);
+    if (!vs || !fs) {
+        if (vs) glDeleteShader(vs);
+        if (fs) glDeleteShader(fs);
+        return 0;
+    }
     GLuint prog = glCreateProgram();
+    if (!prog) {
+        glDeleteShader(vs);
+        glDeleteShader(fs);
+        return 0;
+    }
     glAttachShader(prog, vs);
     glAttachShader(prog, fs);
     glLinkProgram(prog);
     glDeleteShader(vs);
     glDeleteShader(fs);
+
+    GLint ok = 0;
+    glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+    if (!ok) {
+        char log[512];
+        glGetProgramInfoLog(prog, sizeof(log), NULL, log);
+        fprintf(stderr, "OSD shader link error: %s\n", log);
+        glDeleteProgram(prog);
+        return 0;
+    }
     return prog;
 }
 
@@ -46,11 +82,14 @@ OSD *osd_init(void)
     if (!osd)
         return NULL;
     osd->shader_prog = make_osd_shader();
-    if (osd->shader_prog) {
-        osd->u_viewport = glGetUniformLocation(osd->shader_prog, "u_viewport");
-        osd->u_rect = glGetUniformLocation(osd->shader_prog, "u_rect");
-        osd->u_color = glGetUniformLocation(osd->shader_prog, "u_color");
+    if (!osd->shader_prog) {
+        free(osd);
+        return NULL;
     }
+    osd->u_viewport = glGetUniformLocation(osd->shader_prog, "u_viewport");
+    osd->u_rect = glGetUniformLocation(osd->shader_prog, "u_rect");
+    osd->u_color = glGetUniformLocation(osd->shader_prog, "u_color");
+
     static const float quad[] = {
         0.0f, 0.0f, 1.0f, 0.0f,
         0.0f, 1.0f, 1.0f, 1.0f
@@ -88,8 +127,14 @@ static void draw_box(OSD *osd, float x0, float y0, float x1, float y1,
 
 void osd_draw(OSD *osd, const CBZArchive *arch, int cur_page, int win_w, int win_h)
 {
-    if (!osd || glfwGetTime() > osd->visible_until || !osd->shader_prog)
+    if (!osd || !arch || arch->total_pages <= 0 || win_w <= 0 || win_h <= 0 ||
+        !osd->shader_prog)
         return;
+    double remaining = osd->visible_until - glfwGetTime();
+    if (remaining <= 0.0)
+        return;
+    float fade = (remaining < 0.3) ? (float)(remaining / 0.3) : 1.0f;
+
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(osd->shader_prog);
@@ -97,19 +142,26 @@ void osd_draw(OSD *osd, const CBZArchive *arch, int cur_page, int win_w, int win
     glBindVertexArray(osd->vao);
 
     float bar_h = 32.0f;
-    float pad = 24.0f;
+    float pad = ((float)win_w > 64.0f) ? 24.0f : 4.0f;
+    float track_w = (float)win_w - 2.0f * pad;
+    if (track_w < 1.0f)
+        track_w = 1.0f;
     float track_y = (float)win_h - bar_h / 2.0f;
-    int total = (arch->total_pages > 1) ? arch->total_pages - 1 : 1;
+    int total = (arch->total_pages > 1) ? (arch->total_pages - 1) : 1;
     float progress = (float)cur_page / (float)total;
-    float progress_x = pad + progress * ((float)win_w - 2.0f * pad);
+    if (progress < 0.0f) progress = 0.0f;
+    if (progress > 1.0f) progress = 1.0f;
+    float progress_x = pad + progress * track_w;
+
     draw_box(osd, 0.0f, (float)win_h - bar_h, (float)win_w, (float)win_h,
-             0.0f, 0.0f, 0.0f, 0.75f);
-    draw_box(osd, pad, track_y - 2.0f, (float)win_w - pad, track_y + 2.0f,
-             0.25f, 0.25f, 0.25f, 1.0f);
+             0.0f, 0.0f, 0.0f, 0.75f * fade);
+    draw_box(osd, pad, track_y - 2.0f, pad + track_w, track_y + 2.0f,
+             0.25f, 0.25f, 0.25f, fade);
     draw_box(osd, pad, track_y - 2.0f, progress_x, track_y + 2.0f,
-             0.85f, 0.2f, 0.2f, 1.0f);
+             0.85f, 0.2f, 0.2f, fade);
     draw_box(osd, progress_x - 5.0f, track_y - 5.0f,
-             progress_x + 5.0f, track_y + 5.0f, 1.0f, 1.0f, 1.0f, 1.0f);
+             progress_x + 5.0f, track_y + 5.0f, 1.0f, 1.0f, 1.0f, fade);
+
     glBindVertexArray(0);
     glUseProgram(0);
     glDisable(GL_BLEND);
