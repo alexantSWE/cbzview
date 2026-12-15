@@ -18,7 +18,26 @@ SRC = src/archive.c \
       src/main.c
 
 OBJ = $(SRC:.c=.o)
+DEP = $(OBJ:.o=.d)
 TARGET = cbzview
+
+# Strict test configuration (ASan + UBSan + LSan + -Werror)
+TEST_TARGET = tests/cbzview_tests
+TEST_CFLAGS = -O1 -g -fno-omit-frame-pointer \
+              -Wall -Wextra -Werror -Wshadow -Wformat=2 -Wundef \
+              -fsanitize=address,undefined
+TEST_CPPFLAGS = -D_GNU_SOURCE -Isrc -Itests \
+                $(shell pkg-config --cflags glfw3 libzip gl)
+TEST_LIBS = $(shell pkg-config --libs libzip) -lm -pthread
+TEST_SRC = src/config.c \
+           src/bookmark.c \
+           src/comicinfo.c \
+           src/archive.c \
+           tests/test_config.c \
+           tests/test_bookmark.c \
+           tests/test_comicinfo.c \
+           tests/test_archive.c \
+           tests/test_main.c
 
 all: $(TARGET)
 
@@ -26,7 +45,13 @@ $(TARGET): $(OBJ)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJ) -o $@ $(LIBS)
 
 %.o: %.c
-	$(CC) $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) -MMD -MP -c $< -o $@
+
+-include $(DEP)
+
+test: $(TEST_SRC) tests/test_harness.h
+	$(CC) $(TEST_CPPFLAGS) $(TEST_CFLAGS) $(TEST_SRC) -o $(TEST_TARGET) $(TEST_LIBS)
+	ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 ./$(TEST_TARGET)
 
 install: $(TARGET)
 	install -Dm755 $(TARGET) $(DESTDIR)$(BINDIR)/$(TARGET)
@@ -39,6 +64,6 @@ uninstall:
 	rm -f $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/cbzview.svg
 
 clean:
-	rm -f src/*.o $(TARGET)
+	rm -f src/*.o src/*.d $(TARGET) $(TEST_TARGET)
 
-.PHONY: all clean install uninstall
+.PHONY: all clean install uninstall test
