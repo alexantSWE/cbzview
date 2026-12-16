@@ -7,4 +7,4 @@ src_pkg/
 *.pkg.tar.zst
 .SRCINFO
 
-tests/cbzview_tests
+tests/*cbzview_tests*
