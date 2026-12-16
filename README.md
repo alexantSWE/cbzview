@@ -2,18 +2,18 @@
 
 A fast, lightweight, hardware-accelerated CBZ comic and manga viewer written in C for Linux.
 
-Designed for instant startup, zero-copy I/O, sub-millisecond page turns, and a flat memory footprint—even on multi-gigabyte archives.
+meant to startup instantly , zero-copy I/O, sub-millisecond page turns, and a (almost) flat memory footprint—even on multi-gigabyte archives.
 
 ## Features
-- **Direct `mmap` ZIP64 & Zero-Copy I/O**: Parses the ZIP/ZIP64 Central Directory straight from `mmap` with zero-copy decoding for `STORE` entries, raw `zlib` decompression into reusable buffers for `DEFLATE`, and lazy `libzip` fallback for non-store(in case for some reason, someone had decided to use something other than store on an already compressed image) or encrypted archives.
-- **Flat $O(1)$ Memory Footprint**: Combines `MADV_RANDOM` with targeted `MADV_WILLNEED` ahead of the reader, inward-aligned `MADV_DONTNEED` behind evicted pages, a 2-PBO upload ring, and immediate CPU pixel-buffer recycling after GPU upload—keeping RSS flat (~100 MB typical) regardless of archive size.
-- **Instant Startup & Background VRAM Pre-Upload**: Opens the archive, restores bookmarks, and begins decoding the opening pages *in parallel with* GLFW/OpenGL initialization. Upcoming decoded pages stream into VRAM asynchronously while idle so page flips hit resident GPU textures immediately.
+- **Direct `mmap` ZIP64 & Zero-Copy I/O**: Parses the ZIP/ZIP64 Central Directory from `mmap` with zero-copy decoding for `STORE` entries, `zlib` decompression into reusable buffers for `DEFLATE`, and lazy `libzip` fallback for non-store(in case for some reason, someone had decided to use something other than store on an already compressed image) or encrypted archives.
+- **(almost) Flat $O(1)$ Memory Footprint**: Combines `MADV_RANDOM` with targeted `MADV_WILLNEED` ahead of the reader, inward-aligned `MADV_DONTNEED` behind evicted pages, a 2-PBO upload ring, and immediate CPU pixel-buffer recycling after GPU upload—keeping RSS relatively flat (~100 MB typical) regardless of archive size(courtesy of Linux)
+- **Very Fast Startup & Background VRAM Pre-Upload**: Opens the archive, restores bookmarks, and begins decoding the opening pages *in parallel with* GLFW/OpenGL initialization. Upcoming decoded pages stream into VRAM asynchronously while idle so page flips hit resident GPU textures immediately.
 - **Multi-Codec Parallel Decoder**: Thread pool scaling across CPU cores (up to 8 workers) with persistent per-worker `libjpeg-turbo`, `libavif`, `libjxl`, and `zlib` handles, priority-gated visible-page decoding, and low-level direct `libpng` decoding.
 - **Broad Format Support**: JPEG (`.jpg`, `.jpeg`, `.jfif`, including CMYK/YCCK), PNG, WebP, AVIF, and JPEG XL (`.jxl`), with true natural filename sorting and automatic filtering of macOS metadata (`__MACOSX/`, `._*`).
-- **Screentone Anti-Moiré Shader & Native Grayscale**: OpenGL 3.3 Core Catmull-Rom bicubic shader reduces moiré artifacts on manga scans, with toggleable contrast boost and native 1-channel `GL_R8` textures for B&W grayscale pages (4× smaller in RAM & VRAM via TMBB).
+- **Screentone Anti-Moiré Shader & Native Grayscale**: OpenGL 3.3 Core Catmull-Rom bicubic shader reduces moiré artifacts on manga scans, with toggleable contrast boost and native 1-channel `GL_R8` textures for B&W grayscale pages (4× smaller in RAM & VRAM because TMBB).
 - **`ComicInfo.xml` Integration**: Single-pass XML parser automatically detects reading direction (RTL/manga), front/back covers, double-page spreads, and series/issue metadata when present.
-- **Event-Driven 0% Idle Usage**: Consumes 0% CPU/GPU while reading, including during the static hold phase of the progress OSD.
-- **Auto-Resume, Persistent Settings & Drag-and-Drop**: Atomically saves per-comic reading state and global preferences, and supports dropping `.cbz` files directly onto the window.
+- **Event-Driven**: Consumes 0% CPU/GPU while reading, including during the static hold phase of the progress OSD(forced *cough cough*.... Electron)
+- **Auto-Resume, Persistent Settings & Drag-and-Drop**:  saves per-comic reading state and global preferences, and supports dropping `.cbz` files directly onto the window.
 
 ## Usage
 ```bash
