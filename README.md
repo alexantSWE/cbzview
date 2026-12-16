@@ -5,7 +5,7 @@ A fast, lightweight, hardware-accelerated CBZ comic and manga viewer written in 
 Designed for instant startup, zero-copy I/O, sub-millisecond page turns, and a flat memory footprint—even on multi-gigabyte archives.
 
 ## Features
-- **Direct `mmap` ZIP64 & Zero-Copy I/O**: Parses the ZIP/ZIP64 Central Directory straight from `mmap` with zero-copy decoding for `STORE` entries, raw `zlib` decompression into reusable buffers for `DEFLATE`, and lazy `libzip` fallback for exotic or encrypted archives.
+- **Direct `mmap` ZIP64 & Zero-Copy I/O**: Parses the ZIP/ZIP64 Central Directory straight from `mmap` with zero-copy decoding for `STORE` entries, raw `zlib` decompression into reusable buffers for `DEFLATE`, and lazy `libzip` fallback for non-store(in case for some reason, someone had decided to use something other than store on an already compressed image) or encrypted archives.
 - **Flat $O(1)$ Memory Footprint**: Combines `MADV_RANDOM` with targeted `MADV_WILLNEED` ahead of the reader, inward-aligned `MADV_DONTNEED` behind evicted pages, a 2-PBO upload ring, and immediate CPU pixel-buffer recycling after GPU upload—keeping RSS flat (~100 MB typical) regardless of archive size.
 - **Instant Startup & Background VRAM Pre-Upload**: Opens the archive, restores bookmarks, and begins decoding the opening pages *in parallel with* GLFW/OpenGL initialization. Upcoming decoded pages stream into VRAM asynchronously while idle so page flips hit resident GPU textures immediately.
 - **Multi-Codec Parallel Decoder**: Thread pool scaling across CPU cores (up to 8 workers) with persistent per-worker `libjpeg-turbo`, `libavif`, `libjxl`, and `zlib` handles, priority-gated visible-page decoding, and low-level direct `libpng` decoding.
