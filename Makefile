@@ -1,8 +1,15 @@
 CC ?= gcc
-CFLAGS ?= -O3 -Wall -Wextra
+NATIVE ?= 0
+
+OPTFLAGS ?= -O3 -flto=auto -fno-plt
+ifeq ($(NATIVE),1)
+OPTFLAGS += -march=native -mtune=native
+endif
+
+CFLAGS ?= $(OPTFLAGS) -Wall -Wextra
 override CPPFLAGS += -D_GNU_SOURCE -DGL_GLEXT_PROTOTYPES \
-                     $(shell pkg-config --cflags glfw3 libzip libturbojpeg libwebp libpng gl libavif libjxl)
-LIBS := $(shell pkg-config --libs glfw3 libzip libturbojpeg libwebp libpng gl libavif libjxl) -lm -pthread
+                     $(shell pkg-config --cflags glfw3 libzip libturbojpeg libwebp libpng gl libavif libjxl zlib)
+LIBS := $(shell pkg-config --libs glfw3 libzip libturbojpeg libwebp libpng gl libavif libjxl zlib) -lm -pthread
 
 PREFIX ?= /usr
 BINDIR = $(PREFIX)/bin
@@ -27,8 +34,8 @@ TEST_CFLAGS = -O1 -g -fno-omit-frame-pointer \
               -Wall -Wextra -Werror -Wshadow -Wformat=2 -Wundef \
               -fsanitize=address,undefined
 TEST_CPPFLAGS = -D_GNU_SOURCE -Isrc -Itests \
-                $(shell pkg-config --cflags glfw3 libzip libturbojpeg libwebp libpng gl libavif libjxl)
-TEST_LIBS = $(shell pkg-config --libs libzip libturbojpeg libwebp libpng libavif libjxl gl) -lm -pthread
+                $(shell pkg-config --cflags glfw3 libzip libturbojpeg libwebp libpng gl libavif libjxl zlib)
+TEST_LIBS = $(shell pkg-config --libs libzip libturbojpeg libwebp libpng libavif libjxl gl zlib) -lm -pthread
 TEST_SRC = src/config.c \
            src/bookmark.c \
            src/comicinfo.c \

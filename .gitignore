@@ -6,3 +6,5 @@ src_pkg/
 *.tar.*
 *.pkg.tar.zst
 .SRCINFO
+
+tests/cbzview_tests
