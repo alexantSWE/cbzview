@@ -12,7 +12,7 @@ meant to startup instantly , zero-copy I/O, sub-millisecond page turns, and a (a
 - **Broad Format Support**: JPEG (`.jpg`, `.jpeg`, `.jfif`, including CMYK/YCCK), PNG, WebP, AVIF, and JPEG XL (`.jxl`), with true natural filename sorting and automatic filtering of macOS metadata (`__MACOSX/`, `._*`).
 - **Screentone Anti-Moiré Shader & Native Grayscale**: OpenGL 3.3 Core Catmull-Rom bicubic shader reduces moiré artifacts on manga scans, with toggleable contrast boost and native 1-channel `GL_R8` textures for B&W grayscale pages (4× smaller in RAM & VRAM because TMBB).
 - **`ComicInfo.xml` Integration**: Single-pass XML parser automatically detects reading direction (RTL/manga), front/back covers, double-page spreads, and series/issue metadata when present.
-- **Event-Driven**: Consumes 0% CPU/GPU while reading, including during the static hold phase of the progress OSD(forced *cough cough*.... Electron)
+- **Event-Driven**: Consumes 0% CPU/GPU while reading, including during the static hold phase of the progress OSD
 - **Auto-Resume, Persistent Settings & Drag-and-Drop**:  saves per-comic reading state and global preferences, and supports dropping `.cbz` files directly onto the window.
 
 ## Usage
