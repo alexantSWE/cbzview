@@ -35,7 +35,7 @@ a fast, local, lightweight CBZ comic and manga viewer built for Linux.
 
 ## Building & Installing
 ```bash
-make -j$(nproc)
+make
 sudo make install
 ```
 
